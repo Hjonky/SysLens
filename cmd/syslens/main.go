@@ -1,34 +1,51 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"os"
 	"time"
 )
 
+type OpenResult struct {
+	Path    string        `json:"path"`
+	Status  string        `json:"status"`
+	Error   string        `json:"error,omitempty"`
+	Elapsed time.Duration `json:"elapsed_ns"`
+}
+
 func main() {
 	start := time.Now()
-	argsLen := len(os.Args)
+
+	asJSON := flag.Bool("json", false, "print JSON")
+	flag.Parse()
+	paths := flag.Args()
+	pathsLen := len(paths)
 
 	// Check for correct usage
-	if argsLen > 1 {
+	if pathsLen > 0 {
 
 		count := 0
 		// Go over all given paths
-		for _, path := range os.Args[1:] {
-			if handlePath(path) {
+		for _, path := range paths[0:] {
+			if handlePath(path, *asJSON) {
 				count++
 			}
 		}
-		fmt.Println("Opened:", count, "/", (argsLen - 1))
+		if !*asJSON {
+			fmt.Println("Opened:", count, "/", (pathsLen))
+		}
 
 		// Give Correct usage
 	} else {
 		fmt.Println("Usage: syslens <path> [path ...]")
 	}
 	elapsed := time.Since(start)
-	fmt.Println("SysLens Finished in:", elapsed)
+	if !*asJSON {
+		fmt.Println("SysLens Finished in:", elapsed)
+	}
 }
 
 /*
@@ -37,7 +54,7 @@ func main() {
 * Input: path string
 * Output: Wheater opening the file was succsufull
  */
-func handlePath(path string) bool {
+func handlePath(path string, asJSON bool) bool {
 	start := time.Now()
 	file, err := os.Open(path)
 	elapsed := time.Since(start)
@@ -47,17 +64,30 @@ func handlePath(path string) bool {
 
 		// Check if error is cause of file not existing
 		if errors.Is(err, os.ErrNotExist) {
-			fmt.Println("File not found at:", path, "after:", elapsed)
+			if asJSON {
+				json.NewEncoder(os.Stdout).Encode(OpenResult{Path: path, Status: "not_found", Elapsed: elapsed})
+			} else {
+				fmt.Println("File not found at:", path, "after:", elapsed)
+			}
 
 			// Use the generic error message
 		} else {
-			fmt.Println("Error:", err, "after:", elapsed)
+			if asJSON {
+				json.NewEncoder(os.Stdout).Encode(OpenResult{Path: path, Status: "error", Error: err.Error(), Elapsed: elapsed})
+			} else {
+				fmt.Println("Error:", err, "after:", elapsed)
+			}
+
 		}
 
 		// File opened normely
 	} else {
 		file.Close()
-		fmt.Println("Opened:", path, "in:", elapsed)
+		if asJSON {
+			json.NewEncoder(os.Stdout).Encode(OpenResult{Path: path, Status: "opened", Elapsed: elapsed})
+		} else {
+			fmt.Println("Opened:", path, "in:", elapsed)
+		}
 		return true
 	}
 	return false
