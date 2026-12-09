@@ -1,0 +1,16 @@
+// Trace openat calls from the command launched with bpftrace -c.
+tracepoint:syscalls:sys_enter_openat
+/pid == cpid/
+{
+  @paths[tid] = str(args.filename);
+}
+
+tracepoint:syscalls:sys_exit_openat
+/pid == cpid/
+{
+  let $path;
+  if (find(@paths, tid, $path)) {
+    printf("tid=%d path=%s ret=%ld\n", tid, $path, args.ret);
+    delete(@paths, tid);
+  }
+}
